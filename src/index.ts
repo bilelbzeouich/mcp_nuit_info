@@ -4,14 +4,19 @@ import { createCyberGMcpServer } from "./mcp/createServer.js";
 import { apiRouter } from "./routes/api.js";
 
 const PORT = Number(process.env.PORT ?? 3000);
-const HOST = process.env.HOST ?? "127.0.0.1";
+/** Bind all interfaces by default so LAN / tunnel clients can reach the API + MCP. */
+const HOST = process.env.HOST ?? "0.0.0.0";
 const MCP_API_KEY = process.env.MCP_API_KEY;
+/** Optional comma-separated Host allowlist (e.g. localhost,127.0.0.1,myapp.example.com). */
+const ALLOWED_HOSTS = process.env.ALLOWED_HOSTS
+  ?.split(",")
+  .map((h) => h.trim())
+  .filter(Boolean);
 
 const app = createMcpExpressApp({
   host: HOST,
-  allowedHosts: HOST === "0.0.0.0" || HOST === "::"
-    ? ["localhost", "127.0.0.1", "[::1]"]
-    : undefined,
+  // Only enable Host checks when explicitly configured — otherwise public Host headers work.
+  ...(ALLOWED_HOSTS?.length ? { allowedHosts: ALLOWED_HOSTS } : {}),
 });
 
 /** Optional shared-secret gate for MCP (set MCP_API_KEY in env). */
@@ -103,8 +108,14 @@ app.get("/mcp", (_req, res) => {
 
 app.listen(PORT, HOST, () => {
   console.log(`CyberG API + MCP listening on http://${HOST}:${PORT}`);
-  console.log(`MCP endpoint: POST http://${HOST}:${PORT}/mcp`);
+  console.log(`Local:   http://127.0.0.1:${PORT}`);
+  console.log(`MCP:     POST http://127.0.0.1:${PORT}/mcp`);
+  if (HOST === "0.0.0.0" || HOST === "::") {
+    console.log("Public bind enabled — use your machine LAN IP or a tunnel (ngrok, cloudflared).");
+  }
   if (MCP_API_KEY) {
     console.log("MCP_API_KEY is set — Bearer auth required on /mcp");
+  } else {
+    console.log("Warning: MCP_API_KEY unset — /mcp is open. Set it for public exposure.");
   }
 });

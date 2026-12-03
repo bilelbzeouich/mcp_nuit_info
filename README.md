@@ -11,16 +11,26 @@ npm install
 npm run dev
 ```
 
-Serveur : `http://127.0.0.1:3000`  
+Serveur : `http://127.0.0.1:3000` (aussi sur le réseau via `0.0.0.0`)  
 MCP (HTTP) : `POST http://127.0.0.1:3000/mcp`
 
-Variables optionnelles (voir `.env.example`) :
+### Accès public (LAN / Internet)
 
-| Variable     | Défaut      | Rôle                                      |
-|--------------|-------------|-------------------------------------------|
-| `PORT`       | `3000`      | Port HTTP                                 |
-| `HOST`       | `127.0.0.1` | Bind (mettre `0.0.0.0` pour accès réseau) |
-| `MCP_API_KEY`| _(vide)_    | Si défini → Bearer obligatoire sur `/mcp` |
+Par défaut le serveur écoute sur **`0.0.0.0`** (toutes les interfaces).
+
+1. `npm run dev`
+2. Sur le même Wi‑Fi : `http://<IP-LAN>:3000` (ex. `ipconfig` → IPv4)
+3. Depuis Internet : tunnel, ex. `npx cloudflared tunnel --url http://127.0.0.1:3000` ou ngrok
+4. Recommande : `MCP_API_KEY=...` avant une expo publique
+
+Variables (voir `.env.example`) :
+
+| Variable        | Défaut    | Rôle                                              |
+|-----------------|-----------|---------------------------------------------------|
+| `PORT`          | `3000`    | Port HTTP                                         |
+| `HOST`          | `0.0.0.0` | Bind public ; `127.0.0.1` pour local only         |
+| `ALLOWED_HOSTS` | _(vide)_  | Allowlist Host optionnelle (virgules)             |
+| `MCP_API_KEY`   | _(vide)_  | Si défini → Bearer obligatoire sur `/mcp`         |
 
 ```bash
 npm run build && npm start
