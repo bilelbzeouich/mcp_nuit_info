@@ -49,8 +49,14 @@ npm run dev
 
 ## Cursor
 
-`.cursor/mcp.json` pointe déjà vers `http://127.0.0.1:3000/mcp`.  
-Lance `npm run dev`, puis recharge les MCP.
+Prod (Render) : `https://mcp-nuit-info.onrender.com/mcp`  
+Local : `http://127.0.0.1:3000/mcp`
+
+`.cursor/mcp.json` pointe sur Render par défaut (`cyberg`). Recharge les MCP dans Cursor.
+
+```bash
+npm run smoke -- https://mcp-nuit-info.onrender.com
+```
 
 Prompts utiles :
 

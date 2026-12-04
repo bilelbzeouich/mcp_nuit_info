@@ -1,6 +1,9 @@
 {
   "mcpServers": {
     "cyberg": {
+      "url": "https://mcp-nuit-info.onrender.com/mcp"
+    },
+    "cyberg-local": {
       "url": "http://127.0.0.1:3000/mcp"
     },
     "cyberg-stdio": {
