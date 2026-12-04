@@ -1,13 +1,19 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import {
-  formatArticle,
-  formatArticleCards,
-  getArticleById,
+  formatProdLink,
+  listProdLinks,
+  resolveProdLink,
+} from "../services/links.js";
+import {
+  formatExhibit,
+  formatExhibitCards,
+  getExhibitById,
   getOverview,
-  listDomains,
-  searchArticles,
+  listWorlds,
+  searchExhibits,
 } from "../services/store.js";
+import { siteBaseUrl } from "../services/website.js";
 
 function textResult(text: string, isError = false) {
   return {
@@ -18,7 +24,7 @@ function textResult(text: string, isError = false) {
 
 /**
  * Fresh MCP server instance per connection/request (stateless HTTP).
- * Tools read the exploits catalog (articles) shared with /api.
+ * Tools read live content from the Atlas SPA (mainchallenge-fawn.vercel.app).
  */
 export function createCyberGMcpServer(): McpServer {
   const server = new McpServer({
@@ -30,122 +36,180 @@ export function createCyberGMcpServer(): McpServer {
     "get_overview",
     {
       description:
-        "Vue d'ensemble du catalogue « Les grands exploits de l'humanité (2006-2046) » : structure, domaines et compteurs d'articles.",
+        "Vue d'ensemble de « 2046 — L’Atlas des possibles » : compteurs, mondes, plage d’années, liens prod.",
       inputSchema: z.object({}),
     },
-    async () => textResult(JSON.stringify(getOverview(), null, 2)),
-  );
-
-  server.registerTool(
-    "list_domains",
-    {
-      description:
-        "Liste les 5 domaines du catalogue (Technologies, Santé, Énergie, Transport, Société) avec le nombre d'articles.",
-      inputSchema: z.object({}),
-    },
-    async () => textResult(JSON.stringify(listDomains(), null, 2)),
-  );
-
-  server.registerTool(
-    "search_articles",
-    {
-      description:
-        "Cherche des exploits/articles par mot-clé, domaine, statut (realise|en_developpement|futur_possible) ou type (achievement|future). Renvoie des cartes article en markdown.",
-      inputSchema: z.object({
-        query: z
-          .string()
-          .max(120)
-          .optional()
-          .describe("Mot-clé libre (ex: CRISPR, fusion, Paris)"),
-        domain: z
-          .string()
-          .max(40)
-          .optional()
-          .describe("Domaine : Technologies, Santé, Énergie, Transport, Société"),
-        status: z
-          .string()
-          .max(40)
-          .optional()
-          .describe("realise | en_developpement | futur_possible"),
-        kind: z
-          .enum(["achievement", "future"])
-          .optional()
-          .describe("achievement = 2006-2026, future = 2026-2046"),
-        limit: z
-          .number()
-          .int()
-          .min(1)
-          .max(75)
-          .optional()
-          .describe("Nombre max de résultats (défaut 20)"),
-      }),
-    },
-    async (args) => {
-      const results = searchArticles(args);
-      if (results.length === 0) {
-        return textResult("Aucun article trouvé pour ces critères.");
-      }
+    async () => {
+      const overview = await getOverview();
       return textResult(
-        `${results.length} article(s) :\n\n${formatArticleCards(results)}`,
+        [
+          JSON.stringify(overview, null, 2),
+          "",
+          `Ouvrir : ${overview.website}/`,
+          `Chronologie : ${overview.chronologieUrl}`,
+          `Exemple : ${siteBaseUrl()}/#/chronologie/2020/polio`,
+        ].join("\n"),
       );
     },
   );
 
   server.registerTool(
-    "get_article",
+    "list_worlds",
     {
       description:
-        "Retourne un exploit complet sous forme d'article markdown (titre, métadonnées, description, sources) à partir de son id (ex: tech-r04, sante-f02).",
+        "Liste les 6 mondes de l’Atlas (Le Vivant, L’Intelligence, La Planète, La Transformation, L’Inconnu, L’Humanité) avec liens prod.",
+      inputSchema: z.object({}),
+    },
+    async () => {
+      const worlds = await listWorlds();
+      return textResult(
+        [
+          JSON.stringify(worlds, null, 2),
+          "",
+          ...worlds.map((w) => `- [${w.name}](${w.url})`),
+        ].join("\n"),
+      );
+    },
+  );
+
+  server.registerTool(
+    "search_exhibits",
+    {
+      description:
+        "Cherche des fiches chronologie (ex: polio, CRISPR, fusion, Paris) par mot-clé, monde, année ou statut (histoire|plausible|recherche|imagine|question). Renvoie cartes + liens /#/chronologie/{year}/{id}.",
+      inputSchema: z.object({
+        query: z
+          .string()
+          .max(120)
+          .optional()
+          .describe("Mot-clé libre (ex: polio, CRISPR, trou noir)"),
+        world: z
+          .string()
+          .max(40)
+          .optional()
+          .describe("Monde : vivant, intelligence, planete, transformation, inconnu, humanite"),
+        year: z.number().int().min(2000).max(2050).optional().describe("Année"),
+        evidence: z
+          .string()
+          .max(40)
+          .optional()
+          .describe("histoire | plausible | recherche | imagine | question"),
+        limit: z.number().int().min(1).max(50).optional().describe("Max résultats"),
+      }),
+    },
+    async (args) => {
+      const results = await searchExhibits(args);
+      if (results.length === 0) {
+        return textResult("Aucune fiche trouvée pour ces critères.");
+      }
+      return textResult(
+        `${results.length} fiche(s) :\n\n${formatExhibitCards(results)}`,
+      );
+    },
+  );
+
+  server.registerTool(
+    "get_exhibit",
+    {
+      description:
+        "Retourne une fiche complète (markdown) + lien prod direct. Exemple id=polio → https://mainchallenge-fawn.vercel.app/#/chronologie/2020/polio",
       inputSchema: z.object({
         id: z
           .string()
           .min(1)
           .max(40)
-          .describe("Identifiant de l'article, ex: tech-r04"),
+          .describe("Identifiant de la fiche, ex: polio, crispr, mrna, paris"),
       }),
     },
     async ({ id }) => {
-      const article = getArticleById(id);
-      if (!article) {
+      const exhibit = await getExhibitById(id);
+      if (!exhibit) {
         return textResult(
-          `Article introuvable pour « ${id} ». Utilisez search_articles pour trouver un id.`,
+          `Fiche introuvable pour « ${id} ». Utilisez search_exhibits pour trouver un id.`,
           true,
         );
       }
-      return textResult(formatArticle(article));
+      return textResult(formatExhibit(exhibit));
     },
   );
 
   server.registerTool(
-    "list_articles",
+    "list_exhibits",
     {
       description:
-        "Liste les articles d'un domaine (cartes markdown). Filtre optionnel achievement|future.",
+        "Liste les fiches d’un monde (cartes + liens prod). Filtre optionnel par année.",
       inputSchema: z.object({
-        domain: z
+        world: z
           .string()
           .min(1)
           .max(40)
-          .describe("Domaine : Technologies, Santé, Énergie, Transport, Société"),
-        kind: z
-          .enum(["achievement", "future"])
-          .optional()
-          .describe("Limiter aux réalisations ou aux projections"),
+          .describe("Monde : vivant, humanite, planete, …"),
+        year: z.number().int().min(2000).max(2050).optional(),
       }),
     },
-    async ({ domain, kind }) => {
-      const results = searchArticles({ domain, kind, limit: 75 });
+    async ({ world, year }) => {
+      const results = await searchExhibits({ world, year, limit: 50 });
       if (results.length === 0) {
-        const names = listDomains()
-          .map((d) => d.name)
-          .join(", ");
+        const names = (await listWorlds()).map((w) => w.id).join(", ");
         return textResult(
-          `Aucun article pour « ${domain} ». Domaines : ${names}.`,
+          `Aucune fiche pour « ${world} ». Mondes : ${names}.`,
           true,
         );
       }
       return textResult(
-        `${results.length} article(s) — ${domain}${kind ? ` (${kind})` : ""} :\n\n${formatArticleCards(results)}`,
+        `${results.length} fiche(s) — ${world}${year ? ` / ${year}` : ""} :\n\n${formatExhibitCards(results)}`,
+      );
+    },
+  );
+
+  server.registerTool(
+    "get_site_link",
+    {
+      description:
+        "Renvoie un lien direct vers une page prod de l’Atlas (accueil, chronologie, mondes, ou fiche type polio/2020). Sans topic : liste. Accepte aussi un chemin chronologie/2020/polio.",
+      inputSchema: z.object({
+        topic: z
+          .string()
+          .max(120)
+          .optional()
+          .describe("Ex: polio, chronologie, humanite, crispr, chronologie/2020/polio"),
+      }),
+    },
+    async ({ topic }) => {
+      if (!topic?.trim()) {
+        const links = await listProdLinks();
+        return textResult(
+          [`Liens directs — ${siteBaseUrl()}`, "", ...links.map(formatProdLink)].join(
+            "\n",
+          ),
+        );
+      }
+
+      const { match, alternatives, website } = await resolveProdLink(topic);
+      if (!match) {
+        return textResult(
+          [
+            `Aucune page exacte pour « ${topic} » sur ${website}.`,
+            "Suggestions :",
+            ...alternatives.map(formatProdLink),
+          ].join("\n"),
+          true,
+        );
+      }
+
+      return textResult(
+        [
+          `Lien prod : ${match.url}`,
+          `Titre : ${match.title}`,
+          `Kind : ${match.kind}`,
+          "",
+          formatProdLink(match),
+          alternatives.length
+            ? `\nAlternatives :\n${alternatives.map(formatProdLink).join("\n")}`
+            : "",
+        ]
+          .filter(Boolean)
+          .join("\n"),
       );
     },
   );

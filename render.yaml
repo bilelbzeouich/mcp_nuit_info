@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: mcp-nuit-info
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: HOST
+        value: "0.0.0.0"
+      - key: CYBERG_SITE_URL
+        value: https://mainchallenge-fawn.vercel.app
+      # Optional: set in Render dashboard for public MCP
+      # - key: MCP_API_KEY
+      #   sync: false

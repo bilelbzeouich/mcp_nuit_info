@@ -1,7 +1,7 @@
 {
   "name": "cyberg",
   "version": "1.0.0",
-  "description": "CyberG — Express + TypeScript site API with MCP Streamable HTTP server (défi IA qu'à demander)",
+  "description": "CyberG — MCP + API backed by live Atlas 2046 (mainchallenge-fawn.vercel.app)",
   "type": "module",
   "main": "build/index.js",
   "scripts": {
@@ -10,11 +10,12 @@
     "build": "tsc",
     "start": "node build/index.js",
     "typecheck": "tsc --noEmit",
+    "smoke": "node scripts/smoke-mcp.mjs",
     "ponytail:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/setup-ponytail.ps1"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Abid-web/CyberG.git"
+    "url": "git+https://github.com/bilelbzeouich/mcp_nuit_info.git"
   },
   "keywords": [
     "cyberg",

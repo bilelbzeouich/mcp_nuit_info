@@ -1,9 +1,15 @@
 {
   "mcpServers": {
-    "cyberg-mcp": {
+    "cyberg": {
+      "url": "http://127.0.0.1:3000/mcp"
+    },
+    "cyberg-stdio": {
       "command": "node",
       "args": ["./node_modules/tsx/dist/cli.mjs", "src/mcp/stdio.ts"],
-      "cwd": "${workspaceFolder}"
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "CYBERG_SITE_URL": "https://mainchallenge-fawn.vercel.app"
+      }
     }
   }
 }

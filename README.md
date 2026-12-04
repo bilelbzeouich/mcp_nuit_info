@@ -1,8 +1,11 @@
-# CyberG — MCP + Express (TypeScript)
+# CyberG MCP — Atlas 2046
 
-Défi **« IA qu'à demander »** (Campus Saint Denis) : un site / API CyberG branché à un **serveur MCP** pour qu’une IA utilise vraiment l’application (chercher, consulter, créer une demande).
+Défi **« IA qu'à demander »** : API + serveur **MCP** branchés sur le site prod  
+**[2046 — L’Atlas des possibles](https://mainchallenge-fawn.vercel.app/)**  
+(pas de catalogue JSON local).
 
-Basé sur [Build an MCP server](https://modelcontextprotocol.io/docs/2026-07-28/develop/build-server) + adapters officiels `@modelcontextprotocol/express` et `@modelcontextprotocol/node`.
+Exemple de lien direct :  
+https://mainchallenge-fawn.vercel.app/#/chronologie/2020/polio
 
 ## Lancer
 
@@ -11,126 +14,46 @@ npm install
 npm run dev
 ```
 
-Serveur : `http://127.0.0.1:3000` (aussi sur le réseau via `0.0.0.0`)  
-MCP (HTTP) : `POST http://127.0.0.1:3000/mcp`
+- API : `http://127.0.0.1:3000`
+- MCP : `POST http://127.0.0.1:3000/mcp`
 
-### Accès public (LAN / Internet)
+| Variable              | Défaut                                      | Rôle                          |
+|-----------------------|---------------------------------------------|-------------------------------|
+| `PORT` / `HOST`       | `3000` / `0.0.0.0`                          | Bind HTTP                     |
+| `MCP_API_KEY`         | _(vide)_                                    | Bearer optionnel sur `/mcp`   |
+| `CYBERG_SITE_URL`     | `https://mainchallenge-fawn.vercel.app`     | Source live Atlas             |
+| `CYBERG_CACHE_TTL_MS` | `600000`                                    | Cache du bundle SPA           |
 
-Par défaut le serveur écoute sur **`0.0.0.0`** (toutes les interfaces).
+## API
 
-1. `npm run dev`
-2. Sur le même Wi‑Fi : `http://<IP-LAN>:3000` (ex. `ipconfig` → IPv4)
-3. Depuis Internet : tunnel, ex. `npx cloudflared tunnel --url http://127.0.0.1:3000` ou ngrok
-4. Recommande : `MCP_API_KEY=...` avant une expo publique
-
-Variables (voir `.env.example`) :
-
-| Variable        | Défaut    | Rôle                                              |
-|-----------------|-----------|---------------------------------------------------|
-| `PORT`          | `3000`    | Port HTTP                                         |
-| `HOST`          | `0.0.0.0` | Bind public ; `127.0.0.1` pour local only         |
-| `ALLOWED_HOSTS` | _(vide)_  | Allowlist Host optionnelle (virgules)             |
-| `MCP_API_KEY`   | _(vide)_  | Si défini → Bearer obligatoire sur `/mcp`         |
-
-```bash
-npm run build && npm start
-```
-
-## API du site (même données que les tools MCP)
-
-| Méthode | Route                 | Description                |
-|---------|-----------------------|----------------------------|
-| GET     | `/`                   | Index / discovery          |
-| GET     | `/api/health`         | Santé                      |
-| GET     | `/api/overview`       | Présentation CyberG        |
-| GET     | `/api/agencies`       | 3 agences                  |
-| GET     | `/api/agencies/:city` | Une agence                 |
-| GET     | `/api/services?q=`    | Catalogue / recherche      |
-| GET     | `/api/experts?q=`     | Échantillon d’experts      |
-| GET     | `/api/clients`        | Exemples clients           |
-| GET/POST| `/api/contacts`       | Lire / créer un lead       |
-
-`POST /api/contacts` et le tool MCP `create_contact_request` exigent `"confirm": true`.
+| Route | Description |
+|-------|-------------|
+| `GET /api/health` | Santé + compteurs |
+| `GET /api/overview` | Présentation Atlas |
+| `GET /api/worlds` | 6 mondes |
+| `GET /api/exhibits?q=&world=&year=&evidence=` | Recherche fiches |
+| `GET /api/exhibits/:id?format=md` | Une fiche (+ lien prod) |
+| `GET /api/links` / `?q=` / `/:topic` | Liens directs prod |
+| `POST /api/cache/refresh` | Recharge le cache |
 
 ## Tools MCP
 
-| Tool                       | Type   | Rôle |
-|----------------------------|--------|------|
-| `get_company_overview`     | lecture | Stats, positionnement, thèmes IA/API/MCP |
-| `search_services`          | lecture | Recherche dans les 7 offres CyberG |
-| `get_agency`               | lecture | Annonay / Valence / Stiring-Wendel |
-| `find_experts`             | lecture | Filtrer l’échantillon d’experts |
-| `create_contact_request`   | **écriture** | Enregistre un lead (confirm + validation) |
-| `phishing_awareness_check` | bonus  | Analyse « fun » d’un objet d’email suspect |
+| Tool | Rôle |
+|------|------|
+| `get_overview` | Stats + liens |
+| `list_worlds` | Les 6 mondes |
+| `search_exhibits` | Recherche (polio, CRISPR, …) |
+| `get_exhibit` | Fiche complète + URL `/#/chronologie/{year}/{id}` |
+| `list_exhibits` | Fiches d’un monde |
+| `get_site_link` | Lien prod (ex. `polio` → chronologie/2020/polio) |
 
-Sécurité côté tools / API : schémas Zod, sanitization, refus d’injections évidentes, confirmation avant action sensible, Bearer optionnel sur `/mcp`.
+## Cursor
 
-## Brancher un client MCP
+`.cursor/mcp.json` pointe déjà vers `http://127.0.0.1:3000/mcp`.  
+Lance `npm run dev`, puis recharge les MCP.
 
-Transport : **Streamable HTTP** (stateless), endpoint `POST /mcp`.
+Prompts utiles :
 
-### Cursor (`mcp.json`)
-
-```json
-{
-  "mcpServers": {
-    "cyberg": {
-      "url": "http://127.0.0.1:3000/mcp"
-    }
-  }
-}
-```
-
-Avec clé :
-
-```json
-{
-  "mcpServers": {
-    "cyberg": {
-      "url": "http://127.0.0.1:3000/mcp",
-      "headers": {
-        "Authorization": "Bearer change-me"
-      }
-    }
-  }
-}
-```
-
-### Claude / autre client HTTP
-
-Pointer le client MCP vers `http://127.0.0.1:3000/mcp` (Streamable HTTP).  
-Pour un déploiement distant : `HOST=0.0.0.0`, HTTPS + `MCP_API_KEY` recommandés.
-
-### Exemples de prompts
-
-- « Présente CyberG et ses 3 agences. »
-- « Quels services cybersécurité propose CyberG ? »
-- « Crée une demande de contact pour une PME intéressée par l’IA (confirme l’action). »
-- « Analyse cet objet de mail : Votre compte sera suspendu sous 24h — cliquez ici. »
-
-## Données
-
-Échantillon simple dans `src/data/cyberg.ts` : 3 agences, 7 services, 4 experts, 4 clients, stats (30 experts / 450 clients / 10+ ans). Les leads vivent en mémoire (`src/services/store.ts`).
-
-## Stack
-
-- Node ≥ 20, TypeScript, Express 5  
-- `@modelcontextprotocol/server` + `express` + `node`  
-- Zod pour les entrées tools / API
-
-## Ponytail (Cursor)
-
-[Ponytail](https://github.com/DietrichGebert/ponytail) — mode « lazy senior dev » pour l’agent Cursor (moins de code, plus de réutilisation).
-
-```bash
-npm run ponytail:setup
-```
-
-Cela clone le repo dans `ponytail/`, écrit `.cursor/hooks.json`, et copie les skills dans `.cursor/skills/`.
-
-1. Ouvre un **nouveau** chat Cursor  
-2. `/ponytail` — niveau actuel (`full` par défaut)  
-3. `/ponytail lite|full|ultra|off` — changer le niveau  
-4. Skills : `ponytail-review`, `ponytail-audit`, `ponytail-debt`, …
-
-Ne pas ajouter `.cursor/rules/ponytail.mdc` en même temps que les hooks (sinon les niveaux ne marchent plus).
+- « Ouvre / donne le lien de la fiche polio 2020. »
+- « Quelles réussites dans le monde L’Humanité ? »
+- « Résume CRISPR et envoie le lien Atlas. »

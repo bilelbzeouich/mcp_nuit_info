@@ -2,12 +2,11 @@ import { createMcpExpressApp } from "@modelcontextprotocol/express";
 import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import { createCyberGMcpServer } from "./mcp/createServer.js";
 import { apiRouter } from "./routes/api.js";
+import { getSiteSnapshot, siteBaseUrl } from "./services/website.js";
 
 const PORT = Number(process.env.PORT ?? 3000);
-/** Bind all interfaces by default so LAN / tunnel clients can reach the API + MCP. */
 const HOST = process.env.HOST ?? "0.0.0.0";
 const MCP_API_KEY = process.env.MCP_API_KEY;
-/** Optional comma-separated Host allowlist (e.g. localhost,127.0.0.1,myapp.example.com). */
 const ALLOWED_HOSTS = process.env.ALLOWED_HOSTS
   ?.split(",")
   .map((h) => h.trim())
@@ -15,11 +14,9 @@ const ALLOWED_HOSTS = process.env.ALLOWED_HOSTS
 
 const app = createMcpExpressApp({
   host: HOST,
-  // Only enable Host checks when explicitly configured — otherwise public Host headers work.
   ...(ALLOWED_HOSTS?.length ? { allowedHosts: ALLOWED_HOSTS } : {}),
 });
 
-/** Optional shared-secret gate for MCP (set MCP_API_KEY in env). */
 function checkMcpAuth(
   req: { headers: Record<string, unknown> },
   res: { status: (code: number) => { json: (body: unknown) => void } },
@@ -44,35 +41,36 @@ function checkMcpAuth(
 
 app.get("/", (_req, res) => {
   res.json({
-    name: "CyberG",
+    name: "CyberG MCP",
     challenge: "IA qu'à demander",
-    theme: ["IA", "interopérabilité", "API", "MCP", "articles"],
+    atlas: "2046 — L’Atlas des possibles",
+    website: siteBaseUrl(),
+    example: `${siteBaseUrl()}/#/chronologie/2020/polio`,
     message:
-      "API REST + serveur MCP Streamable HTTP. Catalogue : exploits de l'humanité 2006-2046 (articles).",
+      "API REST + MCP Streamable HTTP. Données live depuis le site prod Atlas (pas de JSON local).",
     endpoints: {
       health: "GET /api/health",
       overview: "GET /api/overview",
-      domains: "GET /api/domains",
-      articles: "GET /api/articles?q=&domain=&status=&kind=&limit=",
-      article: "GET /api/articles/:id?format=md",
+      worlds: "GET /api/worlds",
+      exhibits: "GET /api/exhibits?q=&world=&year=&evidence=",
+      exhibit: "GET /api/exhibits/:id?format=md",
+      links: "GET /api/links?q=  |  GET /api/links/:topic",
+      cacheRefresh: "POST /api/cache/refresh",
       mcp: "POST /mcp",
     },
     mcpTools: [
       "get_overview",
-      "list_domains",
-      "search_articles",
-      "get_article",
-      "list_articles",
+      "list_worlds",
+      "search_exhibits",
+      "get_exhibit",
+      "list_exhibits",
+      "get_site_link",
     ],
   });
 });
 
 app.use("/api", apiRouter);
 
-/**
- * Stateless Streamable HTTP MCP endpoint (official Express + Node transport pattern).
- * @see https://modelcontextprotocol.io/docs/2026-07-28/develop/build-server
- */
 app.post("/mcp", async (req, res) => {
   if (!checkMcpAuth(req, res)) return;
 
@@ -108,12 +106,26 @@ app.listen(PORT, HOST, () => {
   console.log(`CyberG API + MCP listening on http://${HOST}:${PORT}`);
   console.log(`Local:   http://127.0.0.1:${PORT}`);
   console.log(`MCP:     POST http://127.0.0.1:${PORT}/mcp`);
+  console.log(`Source:  ${siteBaseUrl()}`);
+  console.log(`Example: ${siteBaseUrl()}/#/chronologie/2020/polio`);
   if (HOST === "0.0.0.0" || HOST === "::") {
-    console.log("Public bind enabled — use your machine LAN IP or a tunnel (ngrok, cloudflared).");
+    console.log("Public bind enabled — use LAN IP or a tunnel.");
   }
   if (MCP_API_KEY) {
     console.log("MCP_API_KEY is set — Bearer auth required on /mcp");
   } else {
-    console.log("Warning: MCP_API_KEY unset — /mcp is open. Set it for public exposure.");
+    console.log("Warning: MCP_API_KEY unset — /mcp is open.");
   }
+
+  void getSiteSnapshot()
+    .then((site) => {
+      const polio = site.exhibits.find((e) => e.id === "polio");
+      console.log(
+        `Atlas cache ready: ${site.exhibits.length} fiches, ${site.worlds.length} mondes`,
+      );
+      if (polio) console.log(`Polio link: ${polio.url}`);
+    })
+    .catch((err) => {
+      console.error("Failed to warm Atlas cache:", err);
+    });
 });

@@ -1,115 +1,164 @@
-import {
-  articles,
-  catalogMeta,
-  domains,
-  type Article,
-} from "../data/exploits.js";
+import type { Exhibit, World } from "../data/atlas.js";
+import { getSiteSnapshot, siteBaseUrl } from "./website.js";
 
-export function getOverview() {
-  return {
-    title: catalogMeta.title,
-    generatedOn: catalogMeta.generated_on,
-    language: catalogMeta.language,
-    structure: catalogMeta.structure,
-    sourcePolicy: catalogMeta.source_policy,
-    notes: catalogMeta.notes,
-    articleCount: articles.length,
-    domains: domains.map((d) => ({
-      name: d.name,
-      achievements: d.achievements_2006_2026.length,
-      futures: d.future_2026_2046.length,
-      total: d.achievements_2006_2026.length + d.future_2026_2046.length,
-    })),
-  };
+function tokenize(input: string): string[] {
+  return input
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .split(/[^a-z0-9+]+/)
+    .filter((t) => t.length > 1);
 }
 
-export function listDomains() {
-  return getOverview().domains;
+function matchesTokens(haystack: string, query: string): boolean {
+  const needles = tokenize(query);
+  if (needles.length === 0) return true;
+  const words = tokenize(haystack);
+  return needles.every((needle) =>
+    words.some(
+      (w) =>
+        w === needle ||
+        w.startsWith(needle) ||
+        (needle.startsWith(w) && w.length >= 4),
+    ),
+  );
 }
 
-export function getArticleById(id: string): Article | undefined {
+export async function getOverview() {
+  return (await getSiteSnapshot()).overview;
+}
+
+export async function listWorlds(): Promise<World[]> {
+  return (await getSiteSnapshot()).worlds;
+}
+
+export async function listExhibits(): Promise<Exhibit[]> {
+  return (await getSiteSnapshot()).exhibits;
+}
+
+export async function getExhibitById(id: string): Promise<Exhibit | undefined> {
   const needle = id.trim().toLowerCase();
-  return articles.find((a) => a.id.toLowerCase() === needle);
+  return (await listExhibits()).find((e) => e.id.toLowerCase() === needle);
 }
 
-export interface SearchArticlesInput {
+export async function getExhibitByYearAndId(
+  year: number,
+  id: string,
+): Promise<Exhibit | undefined> {
+  const exhibit = await getExhibitById(id);
+  if (!exhibit) return undefined;
+  return exhibit.year === year ? exhibit : undefined;
+}
+
+export interface SearchExhibitsInput {
   query?: string;
-  domain?: string;
-  status?: string;
-  kind?: "achievement" | "future";
+  world?: string;
+  year?: number;
+  evidence?: string;
   limit?: number;
 }
 
-export function searchArticles(input: SearchArticlesInput = {}): Article[] {
-  const q = input.query?.trim().toLowerCase() ?? "";
-  const domain = input.domain?.trim().toLowerCase();
-  const status = input.status?.trim().toLowerCase();
-  const kind = input.kind;
-  const limit = Math.min(Math.max(input.limit ?? 20, 1), 75);
+export async function searchExhibits(
+  input: SearchExhibitsInput = {},
+): Promise<Exhibit[]> {
+  const exhibits = await listExhibits();
+  const q = input.query?.trim() ?? "";
+  const world = input.world?.trim().toLowerCase();
+  const evidence = input.evidence?.trim().toLowerCase();
+  const limit = Math.min(Math.max(input.limit ?? 24, 1), 50);
 
-  const matches = articles.filter((a) => {
-    if (domain && !a.domain.toLowerCase().includes(domain)) return false;
-    if (status && a.status.toLowerCase() !== status) return false;
-    if (kind && a.kind !== kind) return false;
+  const matches = exhibits.filter((e) => {
+    if (input.year != null && e.year !== input.year) return false;
+    if (
+      world &&
+      !e.world.toLowerCase().includes(world) &&
+      !e.worldName.toLowerCase().includes(world)
+    ) {
+      return false;
+    }
+    if (
+      evidence &&
+      e.evidence.toLowerCase() !== evidence &&
+      !e.evidenceLabel.toLowerCase().includes(evidence)
+    ) {
+      return false;
+    }
     if (!q) return true;
     const haystack = [
-      a.id,
-      a.title,
-      a.description,
-      a.period,
-      a.domain,
-      a.status,
-      a.certainty,
-      ...a.sources.map((s) => s.title),
-    ]
-      .join(" ")
-      .toLowerCase();
-    return (
-      haystack.includes(q) ||
-      q.split(/\s+/).some((token) => token && haystack.includes(token))
-    );
+      e.id,
+      e.title,
+      e.short,
+      e.hook,
+      e.challenge,
+      e.discovery,
+      e.impact,
+      e.world,
+      e.worldName,
+      e.evidence,
+      e.evidenceLabel,
+      e.dateLabel,
+      ...e.sources.map((s) => `${s.label} ${s.detail ?? ""}`),
+    ].join(" ");
+    return matchesTokens(haystack, q);
   });
 
   return matches.slice(0, limit);
 }
 
-/** Markdown article suitable for an IA agent to present as-is. */
-export function formatArticle(article: Article): string {
-  const sources = article.sources
-    .map(
-      (s) =>
-        `- [${s.title}](${s.url})${s.verified ? " _(vérifié)_" : ""}`,
-    )
-    .join("\n");
+export function formatExhibit(exhibit: Exhibit): string {
+  const sources =
+    exhibit.sources.length === 0
+      ? "_Aucune source parsée_"
+      : exhibit.sources
+          .map((s) =>
+            s.url
+              ? `- [${s.label}](${s.url})${s.detail ? ` — ${s.detail}` : ""}`
+              : `- ${s.label}${s.detail ? ` — ${s.detail}` : ""}`,
+          )
+          .join("\n");
 
-  const lines = [
-    `# ${article.title}`,
+  return [
+    `# ${exhibit.title}`,
     "",
-    `**Id :** ${article.id}`,
-    `**Domaine :** ${article.domain}`,
-    `**Période :** ${article.period}`,
-    `**Statut :** ${article.status} · **Certitude :** ${article.certainty}`,
-    `**Type :** ${article.kind === "achievement" ? "Réalisation 2006-2026" : "Projection 2026-2046"}`,
+    `**Lien prod :** ${exhibit.url}`,
+    `**Id :** ${exhibit.id}`,
+    `**Année :** ${exhibit.year} (${exhibit.dateLabel})`,
+    `**Monde :** ${exhibit.worldName} (\`${exhibit.world}\`)`,
+    `**Statut :** ${exhibit.evidenceLabel}`,
     "",
-    article.description,
+    exhibit.hook,
+    "",
+    "## Enjeu",
+    exhibit.challenge,
+    "",
+    "## Découverte",
+    exhibit.discovery || "_—_",
+    "",
+    "## Impact",
+    exhibit.impact || "_—_",
+    "",
+    "## Contributeurs",
+    exhibit.contributors || "_—_",
+    "",
+    "## Limites",
+    exhibit.limits || "_—_",
+    "",
+    "## Et ensuite",
+    exhibit.next || "_—_",
     "",
     "## Sources",
-    sources || "_Aucune source_",
-  ];
-
-  if (article.also_in?.length) {
-    lines.push("", `_Aussi référencé : ${article.also_in.join(", ")}_`);
-  }
-
-  return lines.join("\n");
+    sources,
+    "",
+    `Chronologie : ${siteBaseUrl()}/#/chronologie`,
+  ].join("\n");
 }
 
-export function formatArticleCards(list: Article[]): string {
-  if (list.length === 0) return "Aucun article trouvé.";
+export function formatExhibitCards(list: Exhibit[]): string {
+  if (list.length === 0) return "Aucune fiche trouvée.";
   return list
     .map(
-      (a) =>
-        `### ${a.title}\n- **id:** ${a.id}\n- **domaine:** ${a.domain}\n- **période:** ${a.period}\n- **statut:** ${a.status}\n- ${a.description}`,
+      (e) =>
+        `### ${e.title}\n- **id:** ${e.id}\n- **année:** ${e.year}\n- **monde:** ${e.worldName}\n- **statut:** ${e.evidenceLabel}\n- **lien:** ${e.url}\n- ${e.hook}`,
     )
     .join("\n\n");
 }
