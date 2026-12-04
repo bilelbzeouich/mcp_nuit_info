@@ -58,6 +58,8 @@ Local : `http://127.0.0.1:3000/mcp`
 npm run smoke -- https://mcp-nuit-info.onrender.com
 ```
 
+Setup Claude + script d’enregistrement écran : [`docs/CLAUDE_MCP_SETUP.md`](docs/CLAUDE_MCP_SETUP.md)
+
 Prompts utiles :
 
 - « Ouvre / donne le lien de la fiche polio 2020. »
