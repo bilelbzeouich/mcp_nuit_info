@@ -5,3 +5,7 @@ dist/
 .env.local
 *.log
 .DS_Store
+
+# Ponytail checkout + machine-local hook paths (refresh with npm run ponytail:setup)
+ponytail/
+.cursor/hooks.json

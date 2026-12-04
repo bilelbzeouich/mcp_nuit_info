@@ -1,14 +1,12 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import {
-  createContactRequest,
-  findExperts,
-  getAgencyByCity,
+  formatArticle,
+  formatArticleCards,
+  getArticleById,
   getOverview,
-  listAgencies,
-  listContactRequests,
-  phishingAwarenessTip,
-  searchServices,
+  listDomains,
+  searchArticles,
 } from "../services/store.js";
 
 function textResult(text: string, isError = false) {
@@ -20,7 +18,7 @@ function textResult(text: string, isError = false) {
 
 /**
  * Fresh MCP server instance per connection/request (stateless HTTP).
- * Tools read/write the same in-memory site data as the REST API.
+ * Tools read the exploits catalog (articles) shared with /api.
  */
 export function createCyberGMcpServer(): McpServer {
   const server = new McpServer({
@@ -29,150 +27,126 @@ export function createCyberGMcpServer(): McpServer {
   });
 
   server.registerTool(
-    "get_company_overview",
+    "get_overview",
     {
       description:
-        "Présente CyberG : positionnement, stats (3 agences, 30 experts, 450 clients), thèmes IA/API/MCP et hub Campus Saint Denis.",
+        "Vue d'ensemble du catalogue « Les grands exploits de l'humanité (2006-2046) » : structure, domaines et compteurs d'articles.",
       inputSchema: z.object({}),
     },
-    async () => {
-      const overview = getOverview();
-      return textResult(JSON.stringify(overview, null, 2));
-    },
+    async () => textResult(JSON.stringify(getOverview(), null, 2)),
   );
 
   server.registerTool(
-    "search_services",
+    "list_domains",
     {
       description:
-        "Cherche dans le catalogue de services CyberG (infogérance, cybersécurité, ERP/CRM, télécom, formation, impression, IA). Utilise une requête libre en français ou anglais.",
+        "Liste les 5 domaines du catalogue (Technologies, Santé, Énergie, Transport, Société) avec le nombre d'articles.",
+      inputSchema: z.object({}),
+    },
+    async () => textResult(JSON.stringify(listDomains(), null, 2)),
+  );
+
+  server.registerTool(
+    "search_articles",
+    {
+      description:
+        "Cherche des exploits/articles par mot-clé, domaine, statut (realise|en_developpement|futur_possible) ou type (achievement|future). Renvoie des cartes article en markdown.",
       inputSchema: z.object({
         query: z
           .string()
           .max(120)
-          .describe("Mot-clé ou besoin (ex: phishing, ERP, MCP, fibre)"),
-      }),
-    },
-    async ({ query }) => {
-      const results = searchServices(query);
-      if (results.length === 0) {
-        return textResult(`Aucun service trouvé pour « ${query} ».`);
-      }
-      return textResult(
-        JSON.stringify(
-          results.map((s) => ({
-            id: s.id,
-            name: s.name,
-            category: s.category,
-            summary: s.summary,
-          })),
-          null,
-          2,
-        ),
-      );
-    },
-  );
-
-  server.registerTool(
-    "get_agency",
-    {
-      description:
-        "Retourne les infos d'une agence CyberG (Annonay, Valence ou Stiring-Wendel) : adresse, téléphone, email, spécialités.",
-      inputSchema: z.object({
-        city: z
-          .string()
-          .min(1)
-          .max(80)
-          .describe("Ville de l'agence : Annonay, Valence ou Stiring-Wendel"),
-      }),
-    },
-    async ({ city }) => {
-      const agency = getAgencyByCity(city);
-      if (!agency) {
-        const cities = listAgencies()
-          .map((a) => a.city)
-          .join(", ");
-        return textResult(
-          `Agence introuvable pour « ${city} ». Villes disponibles : ${cities}.`,
-          true,
-        );
-      }
-      return textResult(JSON.stringify(agency, null, 2));
-    },
-  );
-
-  server.registerTool(
-    "find_experts",
-    {
-      description:
-        "Liste un échantillon d'experts CyberG, filtrable par compétence, rôle ou agence (ex: MCP, pentest, VoIP).",
-      inputSchema: z.object({
-        filter: z
-          .string()
-          .max(80)
           .optional()
-          .describe("Filtre optionnel : skill, rôle ou id d'agence"),
-      }),
-    },
-    async ({ filter }) => {
-      const matches = findExperts(filter);
-      if (matches.length === 0) {
-        return textResult(`Aucun expert trouvé pour « ${filter ?? ""} ».`);
-      }
-      return textResult(JSON.stringify(matches, null, 2));
-    },
-  );
-
-  server.registerTool(
-    "create_contact_request",
-    {
-      description:
-        "ACTION : enregistre une demande de contact / lead sur le site CyberG (pas une simple lecture). Nécessite confirm=true. Les champs sont validés et filtrés contre l'injection.",
-      inputSchema: z.object({
-        name: z.string().min(1).max(80).describe("Nom du contact"),
-        email: z.string().email().max(120).describe("Email professionnel"),
-        company: z.string().min(1).max(120).describe("Organisation"),
-        interest: z
+          .describe("Mot-clé libre (ex: CRISPR, fusion, Paris)"),
+        domain: z
           .string()
-          .min(1)
-          .max(120)
-          .describe("Service ou sujet d'intérêt (ex: cybersécurité, IA)"),
-        message: z.string().min(1).max(1000).describe("Message court"),
-        agencyPreference: z
-          .string()
-          .max(80)
+          .max(40)
           .optional()
-          .describe("Agence souhaitée : Annonay, Valence ou Stiring-Wendel"),
-        confirm: z
-          .boolean()
-          .describe("Doit être true pour confirmer l'écriture sur le site"),
+          .describe("Domaine : Technologies, Santé, Énergie, Transport, Société"),
+        status: z
+          .string()
+          .max(40)
+          .optional()
+          .describe("realise | en_developpement | futur_possible"),
+        kind: z
+          .enum(["achievement", "future"])
+          .optional()
+          .describe("achievement = 2006-2026, future = 2026-2046"),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(75)
+          .optional()
+          .describe("Nombre max de résultats (défaut 20)"),
       }),
     },
     async (args) => {
-      const result = createContactRequest(args);
-      if (!result.ok) {
-        return textResult(result.error, true);
+      const results = searchArticles(args);
+      if (results.length === 0) {
+        return textResult("Aucun article trouvé pour ces critères.");
       }
       return textResult(
-        `Demande enregistrée sur CyberG.\n${JSON.stringify(result.request, null, 2)}\nTotal leads en mémoire : ${listContactRequests().length}`,
+        `${results.length} article(s) :\n\n${formatArticleCards(results)}`,
       );
     },
   );
 
   server.registerTool(
-    "phishing_awareness_check",
+    "get_article",
     {
       description:
-        "Bonus CyberG : analyse un objet d'email suspect et renvoie des conseils anti-hameçonnage (démo sensibilisation, pas un vrai scan réseau).",
+        "Retourne un exploit complet sous forme d'article markdown (titre, métadonnées, description, sources) à partir de son id (ex: tech-r04, sante-f02).",
       inputSchema: z.object({
-        subjectLine: z
+        id: z
           .string()
-          .max(160)
-          .describe("Objet ou extrait d'un mail douteux à analyser"),
+          .min(1)
+          .max(40)
+          .describe("Identifiant de l'article, ex: tech-r04"),
       }),
     },
-    async ({ subjectLine }) => {
-      return textResult(phishingAwarenessTip(subjectLine));
+    async ({ id }) => {
+      const article = getArticleById(id);
+      if (!article) {
+        return textResult(
+          `Article introuvable pour « ${id} ». Utilisez search_articles pour trouver un id.`,
+          true,
+        );
+      }
+      return textResult(formatArticle(article));
+    },
+  );
+
+  server.registerTool(
+    "list_articles",
+    {
+      description:
+        "Liste les articles d'un domaine (cartes markdown). Filtre optionnel achievement|future.",
+      inputSchema: z.object({
+        domain: z
+          .string()
+          .min(1)
+          .max(40)
+          .describe("Domaine : Technologies, Santé, Énergie, Transport, Société"),
+        kind: z
+          .enum(["achievement", "future"])
+          .optional()
+          .describe("Limiter aux réalisations ou aux projections"),
+      }),
+    },
+    async ({ domain, kind }) => {
+      const results = searchArticles({ domain, kind, limit: 75 });
+      if (results.length === 0) {
+        const names = listDomains()
+          .map((d) => d.name)
+          .join(", ");
+        return textResult(
+          `Aucun article pour « ${domain} ». Domaines : ${names}.`,
+          true,
+        );
+      }
+      return textResult(
+        `${results.length} article(s) — ${domain}${kind ? ` (${kind})` : ""} :\n\n${formatArticleCards(results)}`,
+      );
     },
   );
 

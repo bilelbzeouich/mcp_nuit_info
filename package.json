@@ -6,9 +6,11 @@
   "main": "build/index.js",
   "scripts": {
     "dev": "tsx src/index.ts",
+    "mcp": "tsx src/mcp/stdio.ts",
     "build": "tsc",
     "start": "node build/index.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "ponytail:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/setup-ponytail.ps1"
   },
   "repository": {
     "type": "git",

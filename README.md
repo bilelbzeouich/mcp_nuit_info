@@ -117,3 +117,20 @@ Pour un déploiement distant : `HOST=0.0.0.0`, HTTPS + `MCP_API_KEY` recommandé
 - Node ≥ 20, TypeScript, Express 5  
 - `@modelcontextprotocol/server` + `express` + `node`  
 - Zod pour les entrées tools / API
+
+## Ponytail (Cursor)
+
+[Ponytail](https://github.com/DietrichGebert/ponytail) — mode « lazy senior dev » pour l’agent Cursor (moins de code, plus de réutilisation).
+
+```bash
+npm run ponytail:setup
+```
+
+Cela clone le repo dans `ponytail/`, écrit `.cursor/hooks.json`, et copie les skills dans `.cursor/skills/`.
+
+1. Ouvre un **nouveau** chat Cursor  
+2. `/ponytail` — niveau actuel (`full` par défaut)  
+3. `/ponytail lite|full|ultra|off` — changer le niveau  
+4. Skills : `ponytail-review`, `ponytail-audit`, `ponytail-debt`, …
+
+Ne pas ajouter `.cursor/rules/ponytail.mdc` en même temps que les hooks (sinon les niveaux ne marchent plus).

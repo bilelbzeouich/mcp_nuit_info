@@ -1,79 +1,52 @@
 import { Router } from "express";
-import { z } from "zod";
 import {
-  createContactRequest,
-  findExperts,
-  getAgencyByCity,
+  formatArticle,
+  getArticleById,
   getOverview,
-  listAgencies,
-  listClients,
-  listContactRequests,
-  searchServices,
+  listDomains,
+  searchArticles,
 } from "../services/store.js";
 
 export const apiRouter = Router();
 
 apiRouter.get("/health", (_req, res) => {
-  res.json({ ok: true, service: "cyberg", challenge: "IA qu'à demander" });
+  res.json({ ok: true, service: "cyberg", catalog: "exploits-2006-2046" });
 });
 
 apiRouter.get("/overview", (_req, res) => {
   res.json(getOverview());
 });
 
-apiRouter.get("/agencies", (_req, res) => {
-  res.json(listAgencies());
+apiRouter.get("/domains", (_req, res) => {
+  res.json(listDomains());
 });
 
-apiRouter.get("/agencies/:city", (req, res) => {
-  const agency = getAgencyByCity(req.params.city);
-  if (!agency) {
-    res.status(404).json({ error: "Agence introuvable" });
-    return;
-  }
-  res.json(agency);
+apiRouter.get("/articles", (req, res) => {
+  const query = typeof req.query.q === "string" ? req.query.q : undefined;
+  const domain =
+    typeof req.query.domain === "string" ? req.query.domain : undefined;
+  const status =
+    typeof req.query.status === "string" ? req.query.status : undefined;
+  const kindRaw = typeof req.query.kind === "string" ? req.query.kind : undefined;
+  const kind =
+    kindRaw === "achievement" || kindRaw === "future" ? kindRaw : undefined;
+  const limit =
+    typeof req.query.limit === "string" ? Number(req.query.limit) : undefined;
+
+  res.json(searchArticles({ query, domain, status, kind, limit }));
 });
 
-apiRouter.get("/services", (req, res) => {
-  const query = typeof req.query.q === "string" ? req.query.q : "";
-  res.json(searchServices(query));
-});
-
-apiRouter.get("/experts", (req, res) => {
-  const filter = typeof req.query.q === "string" ? req.query.q : undefined;
-  res.json(findExperts(filter));
-});
-
-apiRouter.get("/clients", (_req, res) => {
-  res.json(listClients());
-});
-
-apiRouter.get("/contacts", (_req, res) => {
-  res.json(listContactRequests());
-});
-
-const contactSchema = z.object({
-  name: z.string().min(1).max(80),
-  email: z.string().email().max(120),
-  company: z.string().min(1).max(120),
-  interest: z.string().min(1).max(120),
-  message: z.string().min(1).max(1000),
-  agencyPreference: z.string().max(80).optional(),
-  confirm: z.boolean(),
-});
-
-apiRouter.post("/contacts", (req, res) => {
-  const parsed = contactSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: "Payload invalide", details: parsed.error.flatten() });
+apiRouter.get("/articles/:id", (req, res) => {
+  const article = getArticleById(req.params.id);
+  if (!article) {
+    res.status(404).json({ error: "Article introuvable" });
     return;
   }
 
-  const result = createContactRequest(parsed.data);
-  if (!result.ok) {
-    res.status(400).json({ error: result.error });
+  if (req.query.format === "md") {
+    res.type("text/markdown").send(formatArticle(article));
     return;
   }
 
-  res.status(201).json(result.request);
+  res.json(article);
 });

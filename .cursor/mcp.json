@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "cyberg-mcp": {
+      "command": "node",
+      "args": ["./node_modules/tsx/dist/cli.mjs", "src/mcp/stdio.ts"],
+      "cwd": "${workspaceFolder}"
+    }
+  }
+}

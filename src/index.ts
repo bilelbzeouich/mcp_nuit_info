@@ -46,25 +46,23 @@ app.get("/", (_req, res) => {
   res.json({
     name: "CyberG",
     challenge: "IA qu'à demander",
-    theme: ["IA", "interopérabilité", "API", "MCP"],
+    theme: ["IA", "interopérabilité", "API", "MCP", "articles"],
     message:
-      "Site + API REST + serveur MCP Streamable HTTP. Les tools MCP utilisent les mêmes données que /api.",
+      "API REST + serveur MCP Streamable HTTP. Catalogue : exploits de l'humanité 2006-2046 (articles).",
     endpoints: {
       health: "GET /api/health",
       overview: "GET /api/overview",
-      agencies: "GET /api/agencies",
-      services: "GET /api/services?q=",
-      experts: "GET /api/experts?q=",
-      contacts: "GET|POST /api/contacts",
+      domains: "GET /api/domains",
+      articles: "GET /api/articles?q=&domain=&status=&kind=&limit=",
+      article: "GET /api/articles/:id?format=md",
       mcp: "POST /mcp",
     },
     mcpTools: [
-      "get_company_overview",
-      "search_services",
-      "get_agency",
-      "find_experts",
-      "create_contact_request",
-      "phishing_awareness_check",
+      "get_overview",
+      "list_domains",
+      "search_articles",
+      "get_article",
+      "list_articles",
     ],
   });
 });

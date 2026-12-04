@@ -1,202 +1,115 @@
 import {
-  agencies,
-  clients,
-  company,
-  experts,
-  services,
-  type Agency,
-  type ClientSnippet,
-  type ContactRequest,
-  type Expert,
-  type Service,
-} from "../data/cyberg.js";
-
-const contactRequests: ContactRequest[] = [];
-
-const DANGEROUS_PATTERNS =
-  /(ignore\s+(all|previous|above)\s+instructions|system\s*prompt|<\/?(script|iframe)|javascript:)/i;
-
-export function sanitizeText(input: string, max = 500): string {
-  return input
-    .replace(/[\u0000-\u001F\u007F]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, max);
-}
-
-export function looksLikePromptInjection(input: string): boolean {
-  return DANGEROUS_PATTERNS.test(input);
-}
+  articles,
+  catalogMeta,
+  domains,
+  type Article,
+} from "../data/exploits.js";
 
 export function getOverview() {
   return {
-    ...company,
-    agencies: agencies.map((a) => ({
-      id: a.id,
-      city: a.city,
-      specialties: a.specialties,
+    title: catalogMeta.title,
+    generatedOn: catalogMeta.generated_on,
+    language: catalogMeta.language,
+    structure: catalogMeta.structure,
+    sourcePolicy: catalogMeta.source_policy,
+    notes: catalogMeta.notes,
+    articleCount: articles.length,
+    domains: domains.map((d) => ({
+      name: d.name,
+      achievements: d.achievements_2006_2026.length,
+      futures: d.future_2026_2046.length,
+      total: d.achievements_2006_2026.length + d.future_2026_2046.length,
     })),
-    serviceCount: services.length,
-    sampleExperts: experts.length,
-    sampleClients: clients.length,
   };
 }
 
-export function listAgencies(): Agency[] {
-  return agencies;
+export function listDomains() {
+  return getOverview().domains;
 }
 
-export function getAgencyByCity(city: string): Agency | undefined {
-  const needle = city.trim().toLowerCase();
-  return agencies.find(
-    (a) =>
-      a.city.toLowerCase() === needle ||
-      a.id.toLowerCase().includes(needle.replace(/\s+/g, "-")),
-  );
+export function getArticleById(id: string): Article | undefined {
+  const needle = id.trim().toLowerCase();
+  return articles.find((a) => a.id.toLowerCase() === needle);
 }
 
-export function searchServices(query: string): Service[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return services;
+export interface SearchArticlesInput {
+  query?: string;
+  domain?: string;
+  status?: string;
+  kind?: "achievement" | "future";
+  limit?: number;
+}
 
-  return services.filter((s) => {
-    const haystack = [s.name, s.category, s.summary, ...s.keywords]
+export function searchArticles(input: SearchArticlesInput = {}): Article[] {
+  const q = input.query?.trim().toLowerCase() ?? "";
+  const domain = input.domain?.trim().toLowerCase();
+  const status = input.status?.trim().toLowerCase();
+  const kind = input.kind;
+  const limit = Math.min(Math.max(input.limit ?? 20, 1), 75);
+
+  const matches = articles.filter((a) => {
+    if (domain && !a.domain.toLowerCase().includes(domain)) return false;
+    if (status && a.status.toLowerCase() !== status) return false;
+    if (kind && a.kind !== kind) return false;
+    if (!q) return true;
+    const haystack = [
+      a.id,
+      a.title,
+      a.description,
+      a.period,
+      a.domain,
+      a.status,
+      a.certainty,
+      ...a.sources.map((s) => s.title),
+    ]
       .join(" ")
       .toLowerCase();
-    return haystack.includes(q) || q.split(/\s+/).some((token) => haystack.includes(token));
+    return (
+      haystack.includes(q) ||
+      q.split(/\s+/).some((token) => token && haystack.includes(token))
+    );
   });
+
+  return matches.slice(0, limit);
 }
 
-export function findExperts(skillOrAgency?: string): Expert[] {
-  if (!skillOrAgency?.trim()) return experts;
-  const q = skillOrAgency.trim().toLowerCase();
-  return experts.filter(
-    (e) =>
-      e.skills.some((s) => s.toLowerCase().includes(q)) ||
-      e.role.toLowerCase().includes(q) ||
-      e.agencyId.toLowerCase().includes(q) ||
-      e.name.toLowerCase().includes(q),
-  );
-}
-
-export function listClients(): ClientSnippet[] {
-  return clients;
-}
-
-export function listContactRequests(): ContactRequest[] {
-  return [...contactRequests];
-}
-
-export interface CreateContactInput {
-  name: string;
-  email: string;
-  company: string;
-  interest: string;
-  message: string;
-  agencyPreference?: string;
-  confirm: boolean;
-}
-
-export function createContactRequest(input: CreateContactInput): {
-  ok: true;
-  request: ContactRequest;
-} | {
-  ok: false;
-  error: string;
-} {
-  if (!input.confirm) {
-    return {
-      ok: false,
-      error:
-        "Action sensible : passez confirm=true pour enregistrer la demande de contact sur le site CyberG.",
-    };
-  }
-
-  const name = sanitizeText(input.name, 80);
-  const email = sanitizeText(input.email, 120);
-  const companyName = sanitizeText(input.company, 120);
-  const interest = sanitizeText(input.interest, 120);
-  const message = sanitizeText(input.message, 1000);
-  const agencyPreference = input.agencyPreference
-    ? sanitizeText(input.agencyPreference, 80)
-    : undefined;
-
-  if (!name || !email || !companyName || !interest || !message) {
-    return { ok: false, error: "Champs requis manquants ou vides après validation." };
-  }
-
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return { ok: false, error: "Email invalide." };
-  }
-
-  if (
-    [name, email, companyName, interest, message, agencyPreference ?? ""].some(
-      looksLikePromptInjection,
+/** Markdown article suitable for an IA agent to present as-is. */
+export function formatArticle(article: Article): string {
+  const sources = article.sources
+    .map(
+      (s) =>
+        `- [${s.title}](${s.url})${s.verified ? " _(vérifié)_" : ""}`,
     )
-  ) {
-    return {
-      ok: false,
-      error: "Entrée refusée : contenu suspect (protection anti-injection).",
-    };
+    .join("\n");
+
+  const lines = [
+    `# ${article.title}`,
+    "",
+    `**Id :** ${article.id}`,
+    `**Domaine :** ${article.domain}`,
+    `**Période :** ${article.period}`,
+    `**Statut :** ${article.status} · **Certitude :** ${article.certainty}`,
+    `**Type :** ${article.kind === "achievement" ? "Réalisation 2006-2026" : "Projection 2026-2046"}`,
+    "",
+    article.description,
+    "",
+    "## Sources",
+    sources || "_Aucune source_",
+  ];
+
+  if (article.also_in?.length) {
+    lines.push("", `_Aussi référencé : ${article.also_in.join(", ")}_`);
   }
 
-  if (agencyPreference) {
-    const agency = getAgencyByCity(agencyPreference);
-    if (!agency) {
-      return {
-        ok: false,
-        error: `Agence inconnue. Villes possibles : ${agencies.map((a) => a.city).join(", ")}.`,
-      };
-    }
-  }
-
-  const request: ContactRequest = {
-    id: `req-${Date.now()}-${contactRequests.length + 1}`,
-    createdAt: new Date().toISOString(),
-    name,
-    email,
-    company: companyName,
-    interest,
-    message,
-    agencyPreference,
-    status: "confirmed",
-  };
-
-  contactRequests.unshift(request);
-  return { ok: true, request };
+  return lines.join("\n");
 }
 
-/** Fun bonus tool: short awareness tip based on a fake phishing subject. */
-export function phishingAwarenessTip(subjectLine: string): string {
-  const subject = sanitizeText(subjectLine, 160) || "(objet vide)";
-  const lower = subject.toLowerCase();
-
-  const redFlags: string[] = [];
-  if (/urgent|immédiat|suspendu|bloqué|24h|compte/.test(lower)) {
-    redFlags.push("urgence artificielle / pression");
-  }
-  if (/mot de passe|password|identifiants|carte bancaire|rib/.test(lower)) {
-    redFlags.push("demande d'identifiants ou données sensibles");
-  }
-  if (/http:\/\/|bit\.ly|tinyurl|cliquez ici|lien sécurisé/.test(lower)) {
-    redFlags.push("lien opaque ou non HTTPS mis en avant");
-  }
-  if (looksLikePromptInjection(subject)) {
-    redFlags.push("tentative d'injection / contenu non légitime");
-  }
-
-  if (redFlags.length === 0) {
-    return [
-      `Objet analysé : « ${subject} »`,
-      "Verdict CyberG : pas de signal fort, mais vérifiez toujours l'expéditeur et l'URL réelle avant de cliquer.",
-      "Astuce : survolez le lien, ne vous fiez jamais au texte affiché.",
-    ].join("\n");
-  }
-
-  return [
-    `Objet analysé : « ${subject} »`,
-    `Signaux d'alerte : ${redFlags.join(" ; ")}.`,
-    "Verdict CyberG : traitez comme un hameçonnage potentiel. Ne cliquez pas, signalez-le à votre RSSI / à CyberG.",
-    "Campagne de sensibilisation : un faux mail bien fait bat souvent un firewall… d'où nos ateliers phishing !",
-  ].join("\n");
+export function formatArticleCards(list: Article[]): string {
+  if (list.length === 0) return "Aucun article trouvé.";
+  return list
+    .map(
+      (a) =>
+        `### ${a.title}\n- **id:** ${a.id}\n- **domaine:** ${a.domain}\n- **période:** ${a.period}\n- **statut:** ${a.status}\n- ${a.description}`,
+    )
+    .join("\n\n");
 }
